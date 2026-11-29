@@ -314,7 +314,7 @@ done
 
 `EMULATE=1` restricts the container to the instance's vCPU count. The CPU model and memory bandwidth still differ from the real instances.
 
-The GPU matters too. On the A10G, throughput levels off as vCPUs grow because the GPU becomes the bottleneck. On a faster GPU such as an H100 it keeps growing with the vCPU count, so the absolute curves differ from the paper's. The claim being tested, that shared training at the smallest instance size matches non-shared training at a larger one (8 vs 32 vCPUs in Fig. 11, `g5.2xlarge` vs `g5.4xlarge` in Fig. 13), holds on either.
+The GPU matters too. On the A10G, the shared runs saturate the GPU from the smallest instance on, so their throughput is flat across instance sizes. On a faster GPU such as an H100, more vCPUs are needed to saturate it: in Fig. 11 shared throughput levels off from 16 vCPUs, and in Fig. 13 it keeps growing up to 32. The CPU-savings comparison (shared at 8 vCPUs vs non-shared at 32 in Fig. 11, `g5.2xlarge` vs `g5.4xlarge` in Fig. 13) holds on either.
 
 ## 6. Collecting, parsing and plotting results
 
