@@ -2,9 +2,10 @@
 # NVLink A100 server: the same processes, all on GPU 0, sharing it via MPS
 # (as in the paper's single-GPU H100 experiments). It shows the CPU-side effect
 # of sharing but not GPU-to-GPU (NVLink) transfer. Results are labelled as such.
-# With all models on one GPU, the producer keeps 4 instead of 10 batches of 4096
-# images per consumer on the GPU (--consumer-buffer 2); otherwise 4x ResNet18 at
-# batch size 512 plus the producer's buffers exceed 80 GB.
+# With all models on one GPU, the producer buffers as few batches of 4096 images
+# per consumer on the GPU as possible (--consumer-buffer 1; default 10): 4x
+# ResNet18 at batch size 512 alone reserve ~75 GB of an 80 GB H100. A smaller
+# buffer leaves throughput unchanged.
 # Figure 14 (baseline and TensorSocket): ResNet18 on the A100 server, one model
 # per GPU, 1-4 models, 4 data-loading workers in total, batch size 512, no AMP
 # (CoorDL's evaluation settings). w610-613: baseline; w620-623: TensorSocket.
@@ -24,16 +25,16 @@ workload,role,devices,collocation,file,params
 613,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 0 --log-interval 10
 613,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 0 --log-interval 10
 613,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 0 --log-interval 10
-620,producer,0,mps,workloads/timm/producer.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 4 --gpu-prefetch 1 --consumer-buffer 2
+620,producer,0,mps,workloads/timm/producer.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 4 --gpu-prefetch 1 --consumer-buffer 1
 620,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 1 --log-interval 10
-621,producer,0,mps,workloads/timm/producer.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 4 --gpu-prefetch 1 --consumer-buffer 2
+621,producer,0,mps,workloads/timm/producer.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 4 --gpu-prefetch 1 --consumer-buffer 1
 621,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 1 --log-interval 10
 621,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 1 --log-interval 10
-622,producer,0,mps,workloads/timm/producer.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 4 --gpu-prefetch 1 --consumer-buffer 2
+622,producer,0,mps,workloads/timm/producer.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 4 --gpu-prefetch 1 --consumer-buffer 1
 622,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 1 --log-interval 10
 622,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 1 --log-interval 10
 622,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 1 --log-interval 10
-623,producer,0,mps,workloads/timm/producer.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 4 --gpu-prefetch 1 --consumer-buffer 2
+623,producer,0,mps,workloads/timm/producer.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 4 --gpu-prefetch 1 --consumer-buffer 1
 623,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 1 --log-interval 10
 623,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 1 --log-interval 10
 623,train,0,mps,workloads/timm/train.py,--data-dir {IMAGENET} --epochs {epochs} --skip-validation --output /tmp/tsrepro-out --warmup-epochs 0 --batch-size 512 --workers 1 --model resnet18 --shared-loader 1 --log-interval 10

@@ -96,14 +96,18 @@ We ran this package end to end on the paper's H100 server: 1× H100 PCIe 80 GB, 
 
 Notes:
 
-* **Absolute numbers.** The H100 server's newer CPUs make most absolute numbers higher than in the paper. The relative effects match.
+* **Absolute numbers** differ from the paper's, but the relative effects match.
+  * The single-GPU stand-ins run on different hardware than the paper's A100 server.
+  * The H100 server itself has been serviced since the paper's runs (OS reinstall, BIOS update). Fig. 15 is the one H100 experiment whose throughput is set by per-core decoding speed (all 8 loader workers run at 100% CPU), and it now runs about 1.4× faster, with this package's software stack and with the paper's (PyTorch 2.0.1, torchvision 0.15.2) alike. Fig. 10 gives the producer all CPUs and Fig. 12 is GPU-bound, so they are largely unaffected.
+* **Fig. 15, TensorSocket** keeps per-model throughput flat until the GPU saturates. On the H100 server, summed throughput levels off at about 7,100 samples/s (DCGM SM activity 0.98). With the faster loading above, that point now comes after 4-way instead of 6-way. With the producer reduced to the paper's loading rate (6 instead of 8 workers, ≈1,200 samples/s per model), 6-way stays at 0.97× the 1-way throughput, as in the paper.
 * **Joader**, restricted to the same 8-CPU data-loading budget as the other techniques, again lies between the baseline and TensorSocket. Its values are about 1.15–1.4× the paper's; the baseline's are 1.4–1.5×.
 * **The single-GPU stand-ins** saturate the one GPU (SM activity ≈ 97%). They therefore show the CPU-side effect of sharing, and the throughput effect only for the most CPU-bound models (MobileNet S: +33%). The throughput gains of Fig. 8 for every model need one GPU per model.
 * **PCIe counters** for the single-GPU Table 3 stand-in are not comparable to the paper's per-GPU A100 values.
 * **CoorDL** runs in the `coordl` image, which reproduces the environment CoorDL was run in for the paper.
   * As in the paper, throughput is normalised per method to its own 1-job value. The raw images/s are in the `raw` column of `fig14_h100_1gpu.csv`.
   * With all jobs on one GPU, CoorDL's aggregate throughput plateaus at about 2,200–2,400 images/s from 2 jobs on, while it uses only 4.5–7.3 of 48 cores. Its normalised per-job decline therefore reflects the shared GPU rather than data loading.
-  * The paper's comparison needs one GPU per job (`fig14-coordl`).
+  * The single-GPU stand-in therefore checks the CPU side of Fig. 14: the extra CPU each added job costs. The paper's per-job throughput comparison needs one GPU per job (`fig14-coordl`).
+* **Fig. 14, extra CPU of TensorSocket** at 4 jobs is higher in the single-GPU stand-in than in the paper (about 1.5× vs 1.18×). Per process, the producer's CPU stays flat (561% → 569% from 1 to 4 consumers). The growth is in the training processes, which share a GPU that is saturated at 4 consumers (SM activity 0.98). In the paper each one had its own GPU.
   * CoorDL's CPU use rises to 1.6–1.7× its 1-job value, more than TensorSocket's 1.1–1.5×.
 
 ## 2. Hardware
@@ -310,6 +314,8 @@ done
 
 `EMULATE=1` restricts the container to the instance's vCPU count. The CPU model and memory bandwidth still differ from the real instances.
 
+The GPU matters too. On the A10G, throughput levels off as vCPUs grow because the GPU becomes the bottleneck. On a faster GPU such as an H100 it keeps growing with the vCPU count, so the absolute curves differ from the paper's. The claim being tested, that shared training at the smallest instance size matches non-shared training at a larger one (8 vs 32 vCPUs in Fig. 11, `g5.2xlarge` vs `g5.4xlarge` in Fig. 13), holds on either.
+
 ## 6. Collecting, parsing and plotting results
 
 During a run, the harness collects everything automatically. For each workload and repetition, `results/.../rep<k>/` contains:
@@ -367,7 +373,7 @@ The core claims of the paper can still be verified:
 * Sharing one data loader increases training throughput and lowers CPU requirements (Figures 8–13, Tables 3–4).
 * It reaches the same throughput as the baseline with far fewer vCPUs, which is the cloud cost argument of Figures 11 and 13.
 
-All of these compare TensorSocket against non-shared training on the same hardware, and are fully reproducible with this package. For Figures 14 and 15 the baseline and TensorSocket sides are also fully reproducible, so a reviewer can verify that TensorSocket keeps per-model throughput flat as collocation grows (≈1.0× in Fig. 14, about 1100 samples/s up to 6-way in Fig. 15) while the baseline degrades.
+All of these compare TensorSocket against non-shared training on the same hardware, and are fully reproducible with this package. For Figures 14 and 15 the baseline and TensorSocket sides are also fully reproducible, so a reviewer can verify that TensorSocket keeps per-model throughput flat as collocation grows (≈1.0× in Fig. 14; in Fig. 15 until the GPU saturates, which is after 6-way in the paper and after 4-way on today's H100 server, see Section 1.1) while the baseline degrades.
 
 Some results need the paper's hardware (Section 2). On a single GPU, the `*-1gpu` stand-ins verify the CPU-side claims but not the throughput gains that come from giving each model its own GPU (Section 1.1).
 
@@ -388,6 +394,7 @@ Some results need the paper's hardware (Section 2). On a single GPU, the `*-1gpu
 * **Recent GPUs.** PyTorch 1.8.1 and the CUDA 10 DALI build ship no kernels for recent GPUs such as the H100, so the driver JIT-compiles them on first use. That takes about 30 minutes once. The image keeps the compiled kernels (about 3 GB) in the mounted cache (`$DATA_DIR/cache/nv`), so later runs start within minutes.
 * **Throughput** is reported by CoorDL's script for the first job only (`##Perf`, or its running average in fast mode). That is what Figure 14 normalizes.
 * **One job.** With a single job, the coordinated path (`--unified --pin`) stalls during set-up. There is also nothing to coordinate, so the 1-job point runs CoorDL's DALI pipeline without the coordination layer.
+* **Set-up can also stall with 2–4 jobs.** Occasionally the coordinated path stops after `Created data fetch q` and never logs a `Speed` line. In fast mode the script gives up after an hour and records the run as failed; in full mode, stop it by hand. Then run the experiment again: job counts that completed are skipped.
 
 ### 8.3 Joader (Figure 15)
 
@@ -437,4 +444,5 @@ NOTICE                        third-party code in this repository and its licens
 * **Datasets look empty inside the container.**
   * This happens when Docker is installed as a snap package (`snap list docker`). The snap's sandbox only lets it see `/home` and, after `sudo snap connect docker:removable-media`, `/mnt` and `/media`.
   * Keep `DATA_DIR` there, or bind-mount the dataset disk below `/mnt` (e.g. `sudo mount --bind /raid /mnt/raid`).
+* **CUDA out of memory in `fig14-1gpu`.** Four ResNet18 models at batch size 512 nearly fill an 80 GB GPU, and their memory use varies by a few GB between runs. If a 4-model workload fails with `OutOfMemoryError`, re-run it, e.g. `./reproduce.sh run fig14-1gpu --workloads 623 --force`.
 * **Logs.** Each workload prints the tail of failing trainers' logs. The full logs are in `results/.../proc*_*.log`.
