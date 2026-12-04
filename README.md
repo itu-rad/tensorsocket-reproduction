@@ -119,24 +119,26 @@ We also ran the A100 experiments with v1.2.2 on a rented VM: 4× A100-SXM4-80GB 
 
 | Result | Claim | Paper | Ours | Verdict |
 |---|---|---|---|---|
-| Fig. 8 | Sharing raises throughput (shared / non-shared, 5 models) | 1.06–1.86× | 1.03–2.15× | ✅ |
-| Fig. 8 | Sharing lowers CPU use (ResNet18) | 99 → 30% | 90 → 24% | ✅ |
-| Fig. 9 | MobileNet S shared at 1/2/3/4 models | 3,912/3,875/3,915/3,824 | 3,858/3,840/3,834/3,660 | ✅ |
+| Fig. 8 | Sharing raises throughput (shared / non-shared, 5 models) | 1.06–1.86× | 1.09–2.30× | ✅ |
+| Fig. 8 | Sharing lowers CPU use (ResNet18) | 99 → 30% | 90 → 34% | ✅ |
+| Fig. 9 | MobileNet S shared at 1/2/3/4 models | 3,912/3,875/3,915/3,824 | 3,875/3,918/3,901/3,907 | ✅ |
 | Fig. 9 | MobileNet S non-shared, 1 → 4 models | 3,420 → 2,060 | 3,332 → 1,702 | ✅ |
-| Tab. 3 | Sharing cuts disk I/O (MB/s) | 613 → 161 | 392 → 175 | ✅ |
-| Tab. 3 | Consumers' PCIe traffic (MB/s per GPU) | 267 → 23 | 266 → 22 | ✅ |
+| Tab. 3 | Sharing cuts disk I/O (MB/s) | 613 → 161 | 392 → 193 | ✅ |
+| Tab. 3 | Consumers' PCIe traffic (MB/s per GPU) | 267 → 23 | 266 → 24 | ✅ |
 | Tab. 4 | LLM tokens/s, baseline vs shared | 7.5k vs 7.5k | 6.5k vs 6.5k | ✅ |
 | Fig. 14 | Baseline per model at 2/3/4 | 0.51/0.35/0.29 | 0.48/0.33/0.24 | ✅ |
-| Fig. 14 | TensorSocket per model at 2/3/4 | ≈1.0 | 1.09/1.10/1.11 | ✅ |
+| Fig. 14 | TensorSocket per model at 2/3/4 | ≈1.0 | 1.08/1.08/1.09 | ✅ |
 | Fig. 14 | CoorDL per job at 2/3/4 | ≈1.0 | 1.05/1.04/1.03 | ✅ |
-| Fig. 14 | Extra CPU at 4 jobs, TS vs CoorDL | 1.18× vs 1.57× | 1.33× vs 2.28× | ✅ |
+| Fig. 14 | Extra CPU at 4 jobs, TS vs CoorDL | 1.18× vs 1.57× | 1.23× vs 2.28× | ✅ |
 
 Notes:
 
-* **Fig. 14, TensorSocket above 1.0:** throughput is the mean over all logging windows, and in fast mode the 1-way run includes a few slow windows. The per-window medians give 1.02/0.94/1.01 at 2/3/4 models.
-* **Tab. 3 and 4, NVLink magnitudes:** the consumers' NVLink traffic is about 1.8–2.2 GB/s per GPU in Tab. 3 and 5.3 MB/s in Tab. 4, against 267 MB/s and 152 KB/s in the paper.
+* **Fig. 8, gain from sharing:** larger than in the paper for most models, because non-shared throughput is lower (0.81–0.88× the paper for three models). The non-shared runs are CPU-bound (about 90% CPU) and follow the per-core speed of the VM's vCPUs; the shared runs are not.
+* **Fig. 14, TensorSocket above 1.0:** in this short run, the 1-way run was about 8% slower than the 2–4-way runs.
+* **Fig. 14, CoorDL's extra CPU:** `fig14_a100_coordl.sh` runs a single job without CoorDL's coordination (`--unified --pin`), because that path stalls in its set-up with one job (confirmed on this VM). The 1-job value is therefore the uncoordinated mode, and the ratio jumps from 1 to 2 jobs (1.78× vs 1.20× in the paper). From 2 to 4 jobs, CoorDL's CPU grows by 28%, as in the paper (31%).
+* **Tab. 3 and 4, NVLink magnitudes:** the consumers' NVLink traffic is about 2.4 GB/s per GPU in Tab. 3 and 5.3 MB/s in Tab. 4, against 267 MB/s and 152 KB/s in the paper.
   * A calibration copy between two GPUs shows that the DCGM counter reports transferred bytes exactly.
-  * In Tab. 3, the consumers receive about twice the normalised (float32) batch size per image. We have not traced where the extra traffic comes from.
+  * In Tab. 3, the consumers receive about 2.4× the normalised (float32) batch size per image. We have not traced where the extra traffic comes from.
   * It is under 2% of the NVLink bandwidth (150 GB/s per direction per GPU) and does not affect the claims: the consumers' PCIe traffic drops and throughput is unchanged.
 * **Tab. 4, VRAM:** VRAM per consumer is about 14.6 GB instead of 7.3 GB, equally in the baseline and shared runs. It comes from this package's software stack, not from sharing.
 
