@@ -35,6 +35,7 @@ import os
 import platform
 import re
 import shlex
+import shutil
 import signal
 import socket
 import subprocess
@@ -241,7 +242,6 @@ def run_workload(
     args: argparse.Namespace,
     root: Path,
 ) -> bool:
-    out.mkdir(parents=True, exist_ok=True)
     gpu_map = args.gpus.split(",") if args.gpus else None
     all_devices = sorted({d for p in w.procs for d in map_devices(p.devices, gpu_map).split(",") if d})
 
@@ -272,6 +272,12 @@ def run_workload(
         print(f"[tsrepro]   [{p.role:8s}] gpu={dev:7s} {shlex.join(cmd)}", flush=True)
     if args.dry_run:
         return True
+
+    # Start from an empty directory: the metrics files are appended to, so a
+    # re-run (--force) would otherwise mix its rows with those of the earlier run.
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
 
     for path in args.evict:
         evict_page_cache(render(path, variables))
