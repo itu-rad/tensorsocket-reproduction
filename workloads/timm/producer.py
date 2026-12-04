@@ -892,8 +892,10 @@ if __name__ == "__main__":
     args, args_text = _parse_args()
     args.rank = 0
     args.prefetcher = not args.no_prefetcher
-    # args.device = torch.device("cuda") if args.gpu_prefetch else torch.device("cpu")
-    args.device = torch.device("cpu")  # No GPU here as TensorProducer does GPU movement
+    # With --gpu-prefetch, uint8 batches go to the GPU and are normalised there.
+    # Normalising on the CPU moves 4x the bytes (float32) and caps the producer
+    # at the speed of its main process.
+    args.device = torch.device("cuda") if args.gpu_prefetch else torch.device("cpu")
     random.seed(1337)
     torch.manual_seed(1337)
 

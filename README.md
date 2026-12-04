@@ -92,10 +92,13 @@ We ran this package end to end on the paper's H100 server: 1× H100 PCIe 80 GB, 
 | Fig. 15 | Baseline per model, 1 → 8 | 1,128 → 138 | 1,561 → 209 | ✅ |
 | Fig. 15 | Joader per model, 1 → 4 / 8 | 984 → 438 / 287 | 1,324 → 614 / 331 | ✅ |
 
-14 of 17 rows are confirmed (✅). The other 3 need one GPU per model, as on the paper's 4-GPU A100 server, and cannot be validated on a single GPU (Section 8.1). "Ours" is fast mode except Fig. 12 and Fig. 15 (baseline, TensorSocket), which are full mode; throughput is in samples/s unless stated.
+14 of 17 rows are confirmed (✅). The other 3 need one GPU per model, as on the paper's 4-GPU A100 server, and cannot be validated on a single GPU (Section 8.1); Section 1.2 confirms them on 4 A100 GPUs. "Ours" is fast mode except Fig. 12 and Fig. 15 (baseline, TensorSocket), which are full mode; throughput is in samples/s unless stated.
 
 Notes:
 
+* **Package version:** these runs used v1.1. Since v1.2.2, the TensorSocket producer normalises batches on the GPU, as its `--gpu-prefetch` flag specifies (before, it normalised them on the CPU), and containers run with `OMP_NUM_THREADS=4`. Re-run with v1.2.2 on the H100 server:
+  * Fig. 15, TensorSocket per model: within 4% of the fast-mode values in `validation/h100_xena2_fast/`.
+  * Fig. 10: the CPU overhead of flexible batching drops from 1.14× to 1.00× (paper: 1.04×), at the same throughput.
 * **Absolute numbers** differ from the paper's, but the relative effects match.
   * The single-GPU stand-ins run on different hardware than the paper's A100 server.
   * The H100 server itself has been serviced since the paper's runs (OS reinstall, BIOS update). Fig. 15 is the one H100 experiment whose throughput is set by per-core decoding speed (all 8 loader workers run at 100% CPU), and it now runs about 1.4× faster, with this package's software stack and with the paper's (PyTorch 2.0.1, torchvision 0.15.2) alike. Fig. 10 gives the producer all CPUs and Fig. 12 is GPU-bound, so they are largely unaffected.
@@ -109,6 +112,33 @@ Notes:
   * The single-GPU stand-in therefore checks the CPU side of Fig. 14: the extra CPU each added job costs. The paper's per-job throughput comparison needs one GPU per job (`fig14-coordl`).
 * **Fig. 14, extra CPU of TensorSocket** at 4 jobs is higher in the single-GPU stand-in than in the paper (about 1.5× vs 1.18×). Per process, the producer's CPU stays flat (561% → 569% from 1 to 4 consumers). The growth is in the training processes, which share a GPU that is saturated at 4 consumers (SM activity 0.98). In the paper each one had its own GPU.
   * CoorDL's CPU use rises to 1.6–1.7× its 1-job value, more than TensorSocket's 1.1–1.5×.
+
+### 1.2 Validation on a 4× A100 VM
+
+We also ran the A100 experiments with v1.2.2 on a rented VM: 4× A100-SXM4-80GB connected by NVLink (NV6 between every pair), 88 vCPUs (AMD EPYC 7643) and 472 GB RAM. The VM ran `fig08`, `fig09`, `tab03`, `tab04`, `fig14` and `fig14-coordl` in fast mode, restricted to 48 vCPUs as on the paper's server. `fig14-coordl` also ran in full mode with 4 jobs and 2 epochs. All fast-mode results are in `validation/a100_vm_fast/`.
+
+| Result | Claim | Paper | Ours | Verdict |
+|---|---|---|---|---|
+| Fig. 8 | Sharing raises throughput (shared / non-shared, 5 models) | 1.06–1.86× | 1.03–2.15× | ✅ |
+| Fig. 8 | Sharing lowers CPU use (ResNet18) | 99 → 30% | 90 → 24% | ✅ |
+| Fig. 9 | MobileNet S shared at 1/2/3/4 models | 3,912/3,875/3,915/3,824 | 3,858/3,840/3,834/3,660 | ✅ |
+| Fig. 9 | MobileNet S non-shared, 1 → 4 models | 3,420 → 2,060 | 3,332 → 1,702 | ✅ |
+| Tab. 3 | Sharing cuts disk I/O (MB/s) | 613 → 161 | 392 → 175 | ✅ |
+| Tab. 3 | Consumers' PCIe traffic (MB/s per GPU) | 267 → 23 | 266 → 22 | ✅ |
+| Tab. 4 | LLM tokens/s, baseline vs shared | 7.5k vs 7.5k | 6.5k vs 6.5k | ✅ |
+| Fig. 14 | Baseline per model at 2/3/4 | 0.51/0.35/0.29 | 0.48/0.33/0.24 | ✅ |
+| Fig. 14 | TensorSocket per model at 2/3/4 | ≈1.0 | 1.09/1.10/1.11 | ✅ |
+| Fig. 14 | CoorDL per job at 2/3/4 | ≈1.0 | 1.05/1.04/1.03 | ✅ |
+| Fig. 14 | Extra CPU at 4 jobs, TS vs CoorDL | 1.18× vs 1.57× | 1.33× vs 2.28× | ✅ |
+
+Notes:
+
+* **Fig. 14, TensorSocket above 1.0:** throughput is the mean over all logging windows, and in fast mode the 1-way run includes a few slow windows. The per-window medians give 1.02/0.94/1.01 at 2/3/4 models.
+* **Tab. 3 and 4, NVLink magnitudes:** the consumers' NVLink traffic is about 1.8–2.2 GB/s per GPU in Tab. 3 and 5.3 MB/s in Tab. 4, against 267 MB/s and 152 KB/s in the paper.
+  * A calibration copy between two GPUs shows that the DCGM counter reports transferred bytes exactly.
+  * In Tab. 3, the consumers receive about twice the normalised (float32) batch size per image. We have not traced where the extra traffic comes from.
+  * It is under 2% of the NVLink bandwidth (150 GB/s per direction per GPU) and does not affect the claims: the consumers' PCIe traffic drops and throughput is unchanged.
+* **Tab. 4, VRAM:** VRAM per consumer is about 14.6 GB instead of 7.3 GB, equally in the baseline and shared runs. It comes from this package's software stack, not from sharing.
 
 ## 2. Hardware
 
@@ -446,8 +476,8 @@ NOTICE                        third-party code in this repository and its licens
   * Keep `DATA_DIR` there, or bind-mount the dataset disk below `/mnt` (e.g. `sudo mount --bind /raid /mnt/raid`).
 * **CUDA out of memory in `fig14-1gpu`.** Four ResNet18 models at batch size 512 nearly fill an 80 GB GPU, and their memory use varies by a few GB between runs. If a 4-model workload fails with `OutOfMemoryError`, re-run it, e.g. `./reproduce.sh run fig14-1gpu --workloads 623 --force`.
 * **High CPU use in shared runs.**
-  * PyTorch starts one CPU thread per visible core in every process. On cloud VMs, where vCPUs are scheduled by the hypervisor, these threads' busy-waiting is expensive: on a 4× A100 VM with 48 vCPUs, the producer alone used 18 cores in `fig08`, and shared runs used as much CPU as non-shared ones.
-  * `reproduce.sh` therefore sets `OMP_NUM_THREADS=4` in every container. On that VM this halved the CPU use of shared `fig08` runs (77% → 38%) and raised both shared and non-shared throughput by about 9%.
-  * Override it with e.g. `OMP_NUM_THREADS=8 ./reproduce.sh run ...`. Do not use 1: the producer then normalises batches on a single thread, which halves shared throughput.
+  * PyTorch starts one CPU thread per visible core in every process. On cloud VMs, where vCPUs are scheduled by the hypervisor, these threads' busy-waiting is expensive: on a 4× A100 VM with 48 vCPUs, one process used up to 18 cores this way.
+  * `reproduce.sh` therefore sets `OMP_NUM_THREADS=4` in every container. On that VM this also raised non-shared `fig08` throughput by about 9%.
+  * Override it with e.g. `OMP_NUM_THREADS=8 ./reproduce.sh run ...`.
 * **A fast-mode TensorSocket workload takes about 10 minutes instead of 1–2.** A consumer that connects just after the producer has started an epoch waits for the next epoch. The measurement starts once every consumer reports throughput, so the results are unaffected.
 * **Logs.** Each workload prints the tail of failing trainers' logs. The full logs are in `results/.../proc*_*.log`.

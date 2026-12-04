@@ -82,8 +82,8 @@ docker_run() {
     # shellcheck disable=SC2206
     [ -n "${DOCKER_EXTRA_ARGS:-}" ] && extra+=(${DOCKER_EXTRA_ARGS})
     # OMP_NUM_THREADS: PyTorch otherwise starts one CPU thread per visible core in
-    # every process. Their busy-waiting costs a TensorSocket producer up to 18 cores
-    # on a 48-vCPU cloud VM, so shared runs would no longer show the CPU savings.
+    # every process. On a 48-vCPU cloud VM their busy-waiting cost one process up
+    # to 18 cores, which distorts the CPU measurements.
     # shellcheck disable=SC2086
     docker run --rm ${tty[@]+"${tty[@]}"} \
         ${DOCKER_GPU_ARGS:---gpus all} --ipc=host --cap-add SYS_ADMIN \
