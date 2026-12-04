@@ -445,4 +445,9 @@ NOTICE                        third-party code in this repository and its licens
   * This happens when Docker is installed as a snap package (`snap list docker`). The snap's sandbox only lets it see `/home` and, after `sudo snap connect docker:removable-media`, `/mnt` and `/media`.
   * Keep `DATA_DIR` there, or bind-mount the dataset disk below `/mnt` (e.g. `sudo mount --bind /raid /mnt/raid`).
 * **CUDA out of memory in `fig14-1gpu`.** Four ResNet18 models at batch size 512 nearly fill an 80 GB GPU, and their memory use varies by a few GB between runs. If a 4-model workload fails with `OutOfMemoryError`, re-run it, e.g. `./reproduce.sh run fig14-1gpu --workloads 623 --force`.
+* **High CPU use in shared runs.**
+  * PyTorch starts one CPU thread per visible core in every process. On cloud VMs, where vCPUs are scheduled by the hypervisor, these threads' busy-waiting is expensive: on a 4× A100 VM with 48 vCPUs, the producer alone used 18 cores in `fig08`, and shared runs used as much CPU as non-shared ones.
+  * `reproduce.sh` therefore sets `OMP_NUM_THREADS=4` in every container. On that VM this halved the CPU use of shared `fig08` runs (77% → 38%) and raised both shared and non-shared throughput by about 9%.
+  * Override it with e.g. `OMP_NUM_THREADS=8 ./reproduce.sh run ...`. Do not use 1: the producer then normalises batches on a single thread, which halves shared throughput.
+* **A fast-mode TensorSocket workload takes about 10 minutes instead of 1–2.** A consumer that connects just after the producer has started an epoch waits for the next epoch. The measurement starts once every consumer reports throughput, so the results are unaffected.
 * **Logs.** Each workload prints the tail of failing trainers' logs. The full logs are in `results/.../proc*_*.log`.

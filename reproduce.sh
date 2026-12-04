@@ -23,6 +23,7 @@
 #   DOCKER_GPU_ARGS  how containers get GPUs (default: --gpus all; some setups need
 #              "--runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=all")
 #   DOCKER_EXTRA_ARGS  additional docker run arguments (e.g. "--memory 120g")
+#   OMP_NUM_THREADS  PyTorch CPU threads per process inside the containers (default: 4)
 #   DATASET_MOUNTS  extra "host_dir:container_dir" pairs (space-separated) to mount
 #              existing datasets read-only, e.g. "/raid/datasets/imagenet:/data/imagenet"
 set -euo pipefail
@@ -80,6 +81,9 @@ docker_run() {
     for m in ${DATASET_MOUNTS:-}; do extra+=(-v "$m:ro"); done
     # shellcheck disable=SC2206
     [ -n "${DOCKER_EXTRA_ARGS:-}" ] && extra+=(${DOCKER_EXTRA_ARGS})
+    # OMP_NUM_THREADS: PyTorch otherwise starts one CPU thread per visible core in
+    # every process. Their busy-waiting costs a TensorSocket producer up to 18 cores
+    # on a 48-vCPU cloud VM, so shared runs would no longer show the CPU savings.
     # shellcheck disable=SC2086
     docker run --rm ${tty[@]+"${tty[@]}"} \
         ${DOCKER_GPU_ARGS:---gpus all} --ipc=host --cap-add SYS_ADMIN \
@@ -92,6 +96,7 @@ docker_run() {
         -e CC3M=/data/cc3m \
         -e SMOKE_DATA=/data/synthetic_imagenet \
         -e HF_HOME=/data/hf \
+        -e OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}" \
         -e TAG="${TAG:-}" -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
         ${extra[@]+"${extra[@]}"} "tsrepro:$image" "$@"
 }

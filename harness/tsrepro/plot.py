@@ -612,6 +612,7 @@ def main(argv: list[str]) -> int:
         argv = [a for a in argv if a != "--fast"]
         R.set_fast(True)
         FIGURES = FIGURES_FAST
+    FIGURES.mkdir(exist_ok=True)
     which = argv or ["all"]
     if which == ["all"]:
         which = list(ALL)
@@ -635,7 +636,6 @@ def main(argv: list[str]) -> int:
         print(f"\n[{name}]")
         print(df.round(3).to_string(index=False))
         report += [f"\n## {name}\n", df.round(3).to_markdown(index=False) if _has_tabulate() else df.round(3).to_string(index=False), "\n"]
-    FIGURES.mkdir(exist_ok=True)
     (FIGURES / "REPORT.md").write_text("\n".join(report))
     hand_back(FIGURES)
     print(f"\nfigures and tables written to {FIGURES}")
