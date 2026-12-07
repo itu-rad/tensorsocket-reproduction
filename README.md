@@ -134,6 +134,7 @@ We also ran the A100 experiments with v1.2.2 on a rented VM: 4× A100-SXM4-80GB 
 Notes:
 
 * **Fig. 8, gain from sharing:** larger than in the paper for most models, because non-shared throughput is lower (0.81–0.88× the paper for three models). The non-shared runs are CPU-bound (about 90% CPU) and follow the per-core speed of the VM's vCPUs; the shared runs are not.
+* **Fig. 8, MobileNet L shared:** two consumers of this run joined one epoch late. Its CPU and GPU averages in `validation/a100_vm_fast/` were computed before v1.2.4 and include that wait, so they understate CPU and GPU use; its throughput is unaffected. Since v1.2.4, the averages start once every consumer reports.
 * **Fig. 14, TensorSocket above 1.0:** in this short run, the 1-way run was about 8% slower than the 2–4-way runs.
 * **Fig. 14, CoorDL's extra CPU:** `fig14_a100_coordl.sh` runs a single job without CoorDL's coordination (`--unified --pin`), because that path stalls in its set-up with one job (confirmed on this VM). The 1-job value is therefore the uncoordinated mode, and the ratio jumps from 1 to 2 jobs (1.78× vs 1.20× in the paper). From 2 to 4 jobs, CoorDL's CPU grows by 28%, as in the paper (31%).
 * **Tab. 3 and 4, NVLink magnitudes:** the consumers' NVLink traffic is about 2.4 GB/s per GPU in Tab. 3 and 5.3 MB/s in Tab. 4, against 267 MB/s and 152 KB/s in the paper.
@@ -294,18 +295,24 @@ On a machine with more than 48 CPUs, `reproduce.sh` restricts the container to C
 export DATA_DIR=/path/to/datasets            # and GPUS=0,1,2,4 on a DGX Station A100
 ./reproduce.sh run fig08 --repeats 2         # Figure 8   (10 workloads)
 ./reproduce.sh run fig09 --repeats 2         # Figure 9   (12 workloads; 4x points reuse fig08)
-./reproduce.sh run tab03                     # Table 3    (2 workloads, I/O measured from storage)
 ./reproduce.sh build llm && ./reproduce.sh prepare qwen
 ./reproduce.sh run tab04                     # Table 4    (2 workloads; GPUs 0-2)
 ./reproduce.sh run fig14 --repeats 2         # Figure 14, baseline + TensorSocket (8 workloads)
 ./reproduce.sh build coordl                  # see Section 8.2
 ./reproduce.sh run fig14-coordl              # Figure 14, CoorDL (1-4 jobs)
+./reproduce.sh run tab03                     # Table 3    (2 workloads, I/O measured from storage; run last)
 ```
 
 **Table 3.** Disk traffic is only visible if ImageNet is not served from the page cache. `tab03` therefore does two things:
 
 * It evicts the dataset from the cache before each workload (`posix_fadvise`, no root needed).
 * It caps the container's memory, and with it its page cache, at `TAB03_MEMORY` (default `96g`). This is below the 140 GB of ImageNet.
+
+ImageNet stays out of the page cache afterwards, so an experiment run right after `tab03` reads from disk and can run slower. Run `tab03` last, or reload the dataset into the cache before the next experiment (a few minutes; needs about 150 GB of free RAM):
+
+```bash
+find "$DATA_DIR/imagenet" -type f -print0 | xargs -0 -P 8 cat > /dev/null
+```
 
 ### 5.2 H100 server (Figures 10, 12, 15)
 
@@ -481,5 +488,5 @@ NOTICE                        third-party code in this repository and its licens
   * PyTorch starts one CPU thread per visible core in every process. On cloud VMs, where vCPUs are scheduled by the hypervisor, these threads' busy-waiting is expensive: on a 4× A100 VM with 48 vCPUs, one process used up to 18 cores this way.
   * `reproduce.sh` therefore sets `OMP_NUM_THREADS=4` in every container. On that VM this also raised non-shared `fig08` throughput by about 9%.
   * Override it with e.g. `OMP_NUM_THREADS=8 ./reproduce.sh run ...`.
-* **A fast-mode TensorSocket workload takes about 10 minutes instead of 1–2.** A consumer that connects just after the producer has started an epoch waits for the next epoch. The measurement starts once every consumer reports throughput, so the results are unaffected.
+* **A fast-mode TensorSocket workload takes about 10 minutes instead of 1–2.** A consumer that connects just after the producer has started an epoch waits for the next epoch. The measurement (throughput, CPU and GPU averages) starts once every consumer reports throughput, so the wait is not included.
 * **Logs.** Each workload prints the tail of failing trainers' logs. The full logs are in `results/.../proc*_*.log`.

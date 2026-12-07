@@ -125,10 +125,12 @@ class Run:
         return float(m.value.mean()) if len(m) else float("nan")
 
     def fast_window(self) -> tuple[int, int]:
-        """Last two thirds of the time trainers were logging; the first third is warm-up."""
+        """Last two thirds of the time all trainers were logging; the first third is warm-up."""
         starts = [int(p.metrics.timestamp.min()) for p in self.trainers if len(p.metrics)]
         end = int(self.meta["end_ms"])
-        t0 = min(starts) if starts else int(self.meta["start_ms"])
+        # From the last trainer's start: a TensorSocket consumer that joins late waits
+        # for the next epoch, and averaging over that wait understates CPU and GPU use.
+        t0 = max(starts) if starts else int(self.meta["start_ms"])
         return t0 + (end - t0) // 3, end
 
     def window(self, epoch: int | None) -> tuple[int, int]:
